@@ -1,0 +1,36 @@
+name: release package
+on:
+  push:
+    tags:
+      - 'vimp-*'
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Match tag to catalog entry
+        id: meta
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $catalog = Get-Content catalog.json -Raw | ConvertFrom-Json
+          $found = $catalog.packages | Where-Object { "vimp-$($_.id)-$($_.version)" -eq $env:TAG }
+          if (-not $found) {
+            throw "No catalog entry with tag vimp-<id>-<version> = $env:TAG"
+          }
+          echo "id=$($found.id)" >> $env:GITHUB_OUTPUT
+          echo "version=$($found.version)" >> $env:GITHUB_OUTPUT
+      - name: Build zip
+        shell: pwsh
+        run: ./scripts/package.ps1 -Id ${{ steps.meta.outputs.id }}
+      - name: Log sha256 for catalog.json
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash "dist/${{ steps.meta.outputs.id }}.zip" -Algorithm SHA256).Hash.ToLower()
+          Write-Host "sha256=$hash"
+      - name: Upload release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ steps.meta.outputs.id }}.zip
+          generate_release_notes: true

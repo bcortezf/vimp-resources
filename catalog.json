@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "updated": "2026-12-12",
+  "packages": [
+    {
+      "id": "vimp-trainer",
+      "name": "VI:MP Trainer",
+      "description": "FiveM-style trainer with NUI (F1): vehicles, teleport, player options, weapons, world time and weather. Server ACEs for admin actions.",
+      "version": "1.4.0",
+      "folder": "vimp-trainer",
+      "min_vimp": "0.2.7",
+      "license": "GPL-3.0-or-later",
+      "author": "bcortezf",
+      "source": "https://github.com/bcortezf/vimp-resources/tree/main/resources/vimp-trainer",
+      "download": "https://github.com/bcortezf/vimp-resources/releases/download/vimp-trainer-1.4.0/vimp-trainer.zip",
+      "sha256": "ddafd5afeb1f2b04d8f6e15b99688cbd01119c1e1a58c303a900075b3ff07656",
+      "ensure": "ensure vimp-trainer",
+      "docs": "https://github.com/bcortezf/vimp-resources/blob/main/resources/vimp-trainer/README.md",
+      "tags": ["trainer", "nui", "admin", "vehicles", "teleport"]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+name: validate catalog
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate catalog.json
+        shell: pwsh
+        run: ./scripts/validate-catalog.ps1
+      - name: Build zip (smoke)
+        shell: pwsh
+        run: ./scripts/package.ps1 -Id vimp-trainer
+      - name: Check catalog sha256 matches built zip
+        shell: pwsh
+        run: |
+          $pkg = (Get-Content catalog.json -Raw | ConvertFrom-Json).packages | Where-Object { $_.id -eq 'vimp-trainer' }
+          $hash = (Get-FileHash dist/vimp-trainer.zip -Algorithm SHA256).Hash.ToLower()
+          if ($pkg.sha256 -ne $hash) {
+            Write-Error "catalog sha256 for vimp-trainer is stale. Run scripts/package.ps1 and update catalog.json. expected=$hash"
+          }
