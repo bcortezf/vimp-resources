@@ -12,6 +12,27 @@ local opts = {
 	runRate = 3,   -- index into RUN_RATES
 	power = 1,     -- index into POWERS (1: the vehicle's own)
 	jumpProfile = 2, -- index into JUMP_PROFILES
+	openKey = 1,     -- index into OPEN_KEYS
+	padCombo = Config.Gamepad == false and 0 or 1, -- index into PAD_COMBOS (0: no controller chord)
+}
+-- The keys the menu can open with (Settings), the first being Config.Key. name: the page's KeyboardEvent.key; vk: for
+-- RegisterRawKeymap. F2 to F11, Insert, Delete and ` are taken by VI:MP, larp, ViceHook or the menu itself.
+local OPEN_KEYS = { { name = Config.Key or 'F1' } }
+for _, k in ipairs({ { name = 'F1', vk = 0x70 }, { name = 'Home', vk = 0x24 }, { name = 'End', vk = 0x23 },
+	{ name = 'PageUp', vk = 0x21 }, { name = 'PageDown', vk = 0x22 }, { name = 'Pause', vk = 0x13 } }) do
+	if k.name ~= OPEN_KEYS[1].name then OPEN_KEYS[#OPEN_KEYS + 1] = k end
+end
+-- Menyoo's controller chords (XINPUT_GAMEPAD_* bits): hold the first button, then press the second, so a press the
+-- other way round stays the game's; LB + RB works in either order.
+local PAD_COMBOS = {
+	{ name = 'RB + D-pad down', hold = 0x200, press = 0x2 },
+	{ name = 'LB + RB', hold = 0x100, press = 0x200, either = true },
+	{ name = 'LB + D-pad down', hold = 0x100, press = 0x2 },
+	{ name = 'LB + D-pad right', hold = 0x100, press = 0x8 },
+	{ name = 'RB + D-pad right', hold = 0x200, press = 0x8 },
+	{ name = 'LB + Back', hold = 0x100, press = 0x20 },
+	{ name = 'RB + Back', hold = 0x200, press = 0x20 },
+	{ name = 'RB + D-pad left', hold = 0x200, press = 0x4 },
 }
 local RUN_RATES = { 1.25, 1.5, 2.0, 2.5, 3.0 }
 local POWERS = { 1.0, 2.0, 5.0, 10.0, 25.0, 50.0 }
@@ -62,6 +83,7 @@ end
 local PERSIST_KEYS = {
 	'god', 'infAmmo', 'vehGod', 'noRagdoll', 'stamina', 'fastRun', 'superJump', 'neverWanted', 'policeIgnore',
 	'vehAutoRepair', 'seatbelt', 'showCoords', 'showSpeed', 'runRate', 'power', 'jumpProfile',
+	'openKey', 'padCombo',
 }
 
 local function persistOpts()
@@ -83,6 +105,8 @@ local function loadPersistedOpts()
 	if opts.runRate < 1 or opts.runRate > #RUN_RATES then opts.runRate = 3 end
 	if opts.power < 1 or opts.power > #POWERS then opts.power = 1 end
 	if opts.jumpProfile < 1 or opts.jumpProfile > #JUMP_PROFILES then opts.jumpProfile = 2 end
+	if type(opts.openKey) ~= 'number' or opts.openKey < 1 or opts.openKey > #OPEN_KEYS then opts.openKey = 1 end
+	if type(opts.padCombo) ~= 'number' or opts.padCombo < 0 or opts.padCombo > #PAD_COMBOS then opts.padCombo = 1 end
 end
 
 local function savePlaces(list)
@@ -185,7 +209,18 @@ local function state()
 		winds = Config.Winds,
 		inVehicle = v ~= 0,
 		vehicleModel = v ~= 0 and hex(GetEntityModel(v)) or false,
-		key = Config.Key,
+		key = OPEN_KEYS[opts.openKey].name,
+		openKeys = (function()
+			local r = {}
+			for i, k in ipairs(OPEN_KEYS) do r[i] = k.name end
+			return r
+		end)(),
+		padCombos = (function()
+			local r = {}
+			for i, c in ipairs(PAD_COMBOS) do r[i] = c.name end
+			return r
+		end)(),
+		gamepad = Config.Gamepad ~= false and GetGamepadButtons ~= nil,
 		locale = Config.Locale or 'en',
 		jumpProfiles = (function()
 			local r = {}
@@ -889,12 +924,29 @@ actions.wind = function(i)
 	return true, nil
 end
 
+-- Settings: how the menu opens. Free for everyone, whatever the server allows.
+actions.openKey = function(i)
+	i = tonumber(i)
+	if not i or not OPEN_KEYS[i] then return false, 'No such key' end
+	opts.openKey = i
+	return true, 'The menu opens with ' .. OPEN_KEYS[i].name
+end
+actions.padCombo = function(i)
+	i = tonumber(i)
+	if not i or (i ~= 0 and not PAD_COMBOS[i]) then return false, 'No such chord' end
+	opts.padCombo = i
+	return true, i == 0 and 'No controller chord: open the menu with the key' or ('The menu opens with ' .. PAD_COMBOS[i].name)
+end
+local settingActions = { openKey = true, padCombo = true }
+
 local worldActions = { time = true, freeze = true, weather = true, weatherExt = true, weatherReset = true, rain = true, wind = true }
 
 RegisterNUICallback('action', function(data, cb)
 	local f = type(data) == 'table' and actions[data.id]
 	if not f then return cb({ ok = false, text = 'Unknown action' }) end
-	if worldActions[data.id] then
+	if settingActions[data.id] then
+		-- nothing to check
+	elseif worldActions[data.id] then
 		if not rights.world then return cb({ ok = false, text = 'Changing the world needs vimp.trainer.world on this server' }) end
 	elseif data.id == 'gotoPlayer' and not rights.goTo then
 		return cb({ ok = false, text = 'This server does not let the trainer take you to other players' })
@@ -951,7 +1003,58 @@ RegisterNetEvent('vimp-trainer:notify', function(text, kind)
 end)
 
 RegisterCommand('trainer', function() setOpen(not open) end, false)
-RegisterKeyMapping('trainer', 'Open the VI:MP trainer', 'keyboard', Config.Key)
+-- The open key (Settings): Config.Key through the key mapping, the others as raw keys. While the menu is open the page
+-- has the keyboard and closes on the same key (app.js, state().key).
+RegisterCommand('trainer_key', function() if opts.openKey == 1 then setOpen(not open) end end, false)
+RegisterKeyMapping('trainer_key', 'Open the VI:MP trainer', 'keyboard', OPEN_KEYS[1].name)
+for i = 2, #OPEN_KEYS do
+	RegisterRawKeymap('vimp_trainer_open' .. i, function() if opts.openKey == i then setOpen(not open) end end, function() end, OPEN_KEYS[i].vk)
+end
+
+-- Controller: the chord chosen in Settings (default RB + d-pad down, Menyoo's) opens and closes the menu; while it is open the pad's buttons reach
+-- the page as the keys they stand for. Needs a VI:MP with GetGamepadButtons (ViceHook's pad state, never blocked): the game's own
+-- pad controls are blocked while the page holds the keyboard, so IsControlPressed cannot see them.
+if Config.Gamepad ~= false and GetGamepadButtons then
+	local KEYS = { [0x1] = 'ArrowUp', [0x2] = 'ArrowDown', [0x4] = 'ArrowLeft', [0x8] = 'ArrowRight',
+		[0x1000] = 'Enter', [0x2000] = 'Backspace', [0x4000] = 'Delete' }  -- not Start: the game would get it (pause menu)
+	local DPAD = 0xF
+	CreateThread(function()
+		local last, dir, nextRepeat = 0, 0, 0
+		while true do
+			Wait(0)
+			local b = GetGamepadButtons() or 0
+			local pressed, released = b & ~last, last & ~b
+			last = b
+			local c = PAD_COMBOS[opts.padCombo]
+			if c then
+				local both, hit = c.hold | c.press, false
+				if c.either then hit = pressed & both ~= 0 and b & both == both
+				else hit = pressed & c.press ~= 0 and b & c.hold ~= 0 end
+				if hit then
+					setOpen(not open)
+					pressed, dir = 0, 0  -- the chord's buttons are not moves in the menu
+				end
+			end
+			if open then
+				local now = GetGameTimer()
+				for bit, key in pairs(KEYS) do
+					if pressed & bit ~= 0 then SendNUIMessage({ type = 'pad', key = key }) end
+					-- Keys that close the page do it on release (app.js closeOnUp), so the game never gets B held.
+					if released & bit ~= 0 then SendNUIMessage({ type = 'pad', key = key, up = true }) end
+				end
+				-- A held d-pad direction repeats: 400 ms, then every 80 ms (1,414 places to scroll).
+				if pressed & DPAD ~= 0 then dir, nextRepeat = pressed & DPAD, now + 400
+				elseif b & dir == 0 then dir = 0
+				elseif dir ~= 0 and now >= nextRepeat then
+					nextRepeat = now + 80
+					for bit, key in pairs(KEYS) do
+						if dir & bit ~= 0 then SendNUIMessage({ type = 'pad', key = key }) end
+					end
+				end
+			end
+		end
+	end)
+end
 
 CreateThread(function()
 	loadPersistedOpts()

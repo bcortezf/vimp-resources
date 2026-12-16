@@ -4,7 +4,7 @@ lua54 'yes'
 
 name 'vimp-trainer'
 description 'VI:MP trainer: vehicles, teleport, health, weapons, and the server-wide time and weather'
-version '1.4.0'
+version '1.5.0'
 
 shared_script 'config.lua'
 client_scripts {

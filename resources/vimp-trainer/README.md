@@ -21,6 +21,15 @@ In the game, **F1** opens and closes the menu (`Config.Key` in `config.lua`; the
 open it has the keyboard and the mouse: **↑ ↓** move, **Enter** selects, **← →** change a value or toggle,
 **Backspace** goes back, **Esc** or **F1** closes. The mouse works too.
 
+With a controller: **RB + d-pad down** opens and closes the menu, the **d-pad** moves (hold to scroll) and changes
+values, **A** selects, **B** goes back, **X** forgets a saved place (B on the first page closes). It needs a VI:MP whose `vimp.asi`
+has `GetGamepadButtons`; `Config.Gamepad = false` turns it off.
+
+*Settings* (main page) picks the key that opens the menu (`Config.Key`, F1, Home, End, Page Up, Page Down, Pause) and
+the controller chord, as in Menyoo: RB + d-pad down, LB + RB, LB + d-pad down, LB + d-pad right, RB + d-pad right,
+LB + Back, RB + Back, RB + d-pad left, or off. Hold the first button, then press the second (LB + RB in either
+order). Both are saved on the PC.
+
 | Page | What it does |
 |---|---|
 | Player | Heal (health and the ped's vitals), god mode, noclip (W/S along the view, Space/Ctrl up and down, Shift faster). Movement: fast run (x1.25 to x3), unlimited stamina, super jump with **low / normal / high** strength, launch up, no ragdoll. Wanted level: clear, never wanted, police ignore you, set 0 to 5. With `Config.RememberOptions`, toggles are saved on the PC (not noclip) |
