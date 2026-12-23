@@ -49,6 +49,9 @@ function SetNuiFocus(on) focus=on end
 function IsNuiFocused() return focus end
 function IsPauseMenuActive() return paused end
 function SetEntityVelocity(_,x,y,z) assert(x==0 and y==0 and z==0) end
+function SetPedMoveRateOverride(e,rate)
+	assert(e~=2 and rate==(frozen[e] and 0 or 1))
+end
 function GetResourceKvpString() end
 function AddStateBagChangeHandler() end
 function RegisterKeyMapping() end

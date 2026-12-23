@@ -464,6 +464,7 @@ function activate() {
 // Keys that close the menu do it when let go: closing on the press gives the game back the keyboard with the key
 // still down, and the game takes the release (Esc opened its pause menu).
 let closeOnUp = null;
+let openedAt = 0;
 
 function back(key) {
   if (stack.length > 1) { stack.pop(); render(); } else closeOnUp = key || 'Backspace';
@@ -511,6 +512,12 @@ function keyUp(key) {
 
 window.addEventListener('keydown', (e) => {
   if ($('menu').hidden || editing) return;
+  // The game can open the page before Windows delivers the same keydown
+  // to it. Only a new press should arm close-on-release.
+  if (S && e.key === (S.key || 'F1') && (e.repeat || performance.now() - openedAt < 180)) {
+    e.preventDefault();
+    return;
+  }
   if (handleKey(e.key)) e.preventDefault();
 });
 
@@ -521,6 +528,7 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('message', (e) => {
   const m = e.data || {};
   if (m.type === 'open') {
+    openedAt = performance.now();
     closeOnUp = null;
     S = m.state;
     stack = [{ page: 'main', sel: 0 }];

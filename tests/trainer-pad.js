@@ -14,7 +14,9 @@ class Element {
   querySelector() { return null; }
 }
 const listeners = {}, nodes = {}, calls = [];
+let now = 1000;
 const context = {
+  performance: { now: () => now },
   document: {
     getElementById(id) { return nodes[id] ??= new Element(); },
     createElement() { return new Element(); }
@@ -51,4 +53,17 @@ pad('Backspace', true);
 assert.equal(nodes.menu.hidden, true);
 pad('Enter');
 assert.deepEqual(calls.slice(1), [['close', {}]]);
+send({ type: 'open', state });
+function pressF1(repeat) {
+  const e = { key: 'F1', repeat, preventDefault() {} };
+  listeners.keydown(e);
+  listeners.keyup(e);
+}
+pressF1(false);
+assert.equal(nodes.menu.hidden, false);
+now += 500;
+pressF1(true);
+assert.equal(nodes.menu.hidden, false);
+pressF1(false);
+assert.equal(nodes.menu.hidden, true);
 console.log('PASS: controller menu, English hints, noclip selection, back and close on release');

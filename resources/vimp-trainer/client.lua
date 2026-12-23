@@ -467,6 +467,7 @@ local function stopFlight(reason)
 	if DoesEntityExist(f.entity) then
 		SetEntityCollision(f.entity, true, true, false)
 		FreezeEntityPosition(f.entity, false)
+		if f.entity == f.ped then SetPedMoveRateOverride(f.ped, 1.0) end
 	end
 	if reason then
 		notify(reason)
@@ -496,6 +497,7 @@ local controls = {
 	'INPUT_MOVE_LR', 'INPUT_MOVE_UD', 'INPUT_MOVE_UP_ONLY', 'INPUT_MOVE_DOWN_ONLY',
 	'INPUT_MOVE_LEFT_ONLY', 'INPUT_MOVE_RIGHT_ONLY', 'INPUT_SPRINT', 'INPUT_JUMP',
 	'INPUT_DUCK', 'INPUT_COVER', 'INPUT_ENTER', 'INPUT_VEH_EXIT', 'INPUT_VEH_MOVE_LR',
+	'INPUT_MELEE_ATTACK_LIGHT', 'INPUT_MELEE_ATTACK_HEAVY', 'INPUT_VEH_HORN',
 	'INPUT_VEH_MOVE_UD', 'INPUT_VEH_ACCELERATE', 'INPUT_VEH_BRAKE', 'INPUT_VEH_HANDBRAKE',
 }
 local PAD_BOOST = 0x0040 -- XINPUT_GAMEPAD_LEFT_THUMB (L3). RB belongs to the menu chord.
@@ -538,6 +540,7 @@ local function fly(f)
 	end
 	local x, y, z, boost = padMotion(f)
 	for _, control in ipairs(controls) do Citizen.InvokeNative(0xF863094301664992, 0, control, true) end
+	if e == f.ped then SetPedMoveRateOverride(e, 0.0) end
 	SetEntityVelocity(e, 0.0, 0.0, 0.0)
 	if open or IsNuiFocused() or IsPauseMenuActive() then
 		f.waitForPad = true
@@ -1104,10 +1107,10 @@ end)
 RegisterCommand('trainer', function() setOpen(not open) end, false)
 -- The open key (Settings): Config.Key through the key mapping, the others as raw keys. While the menu is open the page
 -- has the keyboard and closes on the same key (app.js, state().key).
-RegisterCommand('trainer_key', function() if opts.openKey == 1 then setOpen(not open) end end, false)
+RegisterCommand('trainer_key', function() if opts.openKey == 1 and not open then setOpen(true) end end, false)
 RegisterKeyMapping('trainer_key', 'Open the VI:MP trainer', 'keyboard', OPEN_KEYS[1].name)
 for i = 2, #OPEN_KEYS do
-	RegisterRawKeymap('vimp_trainer_open' .. i, function() if opts.openKey == i then setOpen(not open) end end, function() end, OPEN_KEYS[i].vk)
+	RegisterRawKeymap('vimp_trainer_open' .. i, function() if opts.openKey == i and not open then setOpen(true) end end, function() end, OPEN_KEYS[i].vk)
 end
 
 -- Controller: the chord chosen in Settings (default RB + d-pad down, Menyoo's) opens and closes the menu; while it is open the pad's buttons reach
