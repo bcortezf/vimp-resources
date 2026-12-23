@@ -23,7 +23,7 @@ open it has the keyboard and the mouse: **↑ ↓** move, **Enter** selects, **�
 
 | Page | What it does |
 |---|---|
-| Player | Heal (health and the ped's vitals), god mode, noclip (W/S along the view, Space/Ctrl up and down, Shift faster). Movement: fast run (x1.25 to x3), unlimited stamina, super jump with **low / normal / high** strength, launch up, no ragdoll. Wanted level: clear, never wanted, police ignore you, set 0 to 5. With `Config.RememberOptions`, toggles are saved on the PC (not noclip) |
+| Player | Heal (health and the ped's vitals), god mode, noclip (keyboard and controller, see below). Movement: fast run (x1.25 to x3), unlimited stamina, super jump with **low / normal / high** strength, launch up, no ragdoll. Wanted level: clear, never wanted, police ignore you, set 0 to 5. With `Config.RememberOptions`, toggles are saved on the PC (not noclip) |
 | Vehicles | Make a vehicle from the list (the server's picks, then the game's 325 models by class, with a search) or by its 64-bit model key; the player gets in at the wheel, and the trainer's previous vehicle goes. Repair, put back on its wheels, vehicle god mode, auto repair, seatbelt, delete, and the current vehicle's model key. *Driving*: engine power (x1 to x50), **drive to the map waypoint** or **cruise**, stop auto-drive, speed boost, stop, jump (strength follows Player > jump strength), fix tyres. *Doors, lights and engine*: open, close, lock and unlock the doors, lights, engine. *Looks*: paint 1 to 5, window tint, neon, wheels and rims |
 | Teleport | To the map's waypoint (waits for the ground to load), a **named place** (1,414 over Leonida: search, the 25 nearest, or by region and category), **to another player**, back to where you were before the last teleport, into the nearest vehicle (the wheel when it is free, else a free seat), 5 m forward, up or down, the server's places, the player's own places (saved on their PC, **Delete** forgets one), coordinates (`x, y` lands on the ground) |
 | Weapons | Any of the game's 117 weapons one by one or a whole class (needs a VI:MP with `GiveWeaponToPed`: the branch `feat/give-weapon`, after 0.2.7), the game's weapon sets (cheat loadouts), refill the current weapon, infinite ammo |
@@ -96,6 +96,27 @@ police siren parts (they need in-memory vehicle mod definitions; the Lua trainer
 `tools/trainer-test.ps1` (not sent to players: `fxmanifest.lua` lists the client files) takes the
 `JUEGO-EN-USO.txt` lock, installs a built `vimp.asi`, starts a server with this resource, drives the menu by keys and
 saves screenshots. `-Repo` (or `VIMP_REPO`) is the built VI:MP checkout.
+
+## Noclip
+
+Use **F1 → Player → Noclip** and close the menu. Center the stick and release the menu buttons before moving.
+The trainer keeps the normal look controls. Forward follows the camera pitch, and strafing stays level.
+
+| Action | Keyboard | Controller |
+|---|---|---|
+| Move or strafe | W / A / S / D | Left stick |
+| Look | Mouse | Right stick |
+| Rise / descend | Space / Ctrl | A / B |
+| Boost from 15 to 60 m/s | Hold Shift | Hold RB |
+
+Use the same toggle to exit close to a solid surface. Gravity resumes immediately. A passenger cannot
+start flight. Flight ends on death, a different player model or vehicle, loss of the driver seat, permission
+revocation, or resource stop. Existing trainer permissions apply. Noclip starts off after a restart.
+
+Target client: VI:MP 0.3.8. Older clients without GetVimpMovementInput use held keys only.
+Run `lua tests/noclip.lua` from the repository root to exercise the menu callback with simulated inputs.
+For a rendered check, verify all four horizontal directions at level pitch, stationary hover, boost, menu
+focus, a vehicle exit and normal walking after switching off. Repeat with a physical controller.
 
 ## Credits
 

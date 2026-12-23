@@ -15,6 +15,7 @@ let D = {
 };
 const I18N = {
   en: {
+    flight: 'Close the menu to fly. Move with <b>WASD</b> or the left stick. Look with the mouse or right stick. Rise / descend with Space / Ctrl or A / B. Hold Shift or RB for boost.',
     main: 'Main', player: 'Player', vehicles: 'Vehicles', teleport: 'Teleport', weapons: 'Weapons', world: 'World',
     misc: 'Misc', anims: 'Animations', driving: 'Driving', weatherAll: 'All weather', heal: 'Heal', god: 'God mode',
     noclip: 'Noclip', jumpStrength: 'Jump strength', driveWp: 'Drive to waypoint', driveWander: 'Cruise (wander)',
@@ -22,6 +23,7 @@ const I18N = {
     admins: 'admins', keysMove: 'move', keysSelect: 'select', keysChange: 'change', keysBack: 'back', keysClose: 'close',
   },
   es: {
+    flight: 'Cierra el menú para volar. Muévete con <b>WASD</b> o el stick izquierdo. Mira con el ratón o el stick derecho. Sube y baja con Espacio / Ctrl o A / B. Acelera con Mayús o RB.',
     main: 'Principal', player: 'Jugador', vehicles: 'Vehículos', teleport: 'Teletransporte', weapons: 'Armas',
     world: 'Mundo', misc: 'Varios', anims: 'Animaciones', driving: 'Conducción', weatherAll: 'Todo el clima',
     heal: 'Curar', god: 'Modo dios', noclip: 'Noclip', jumpStrength: 'Fuerza de salto', driveWp: 'Conducir al waypoint',
@@ -96,7 +98,7 @@ const PAGES = {
   player: () => ({ title: t('player'), rows: [
     action(t('heal'), () => act('heal'), '', 'Full health and vitals.'),
     toggle('God mode', () => S.opts.god, (v) => act('god', v), 'Nothing hurts you.'),
-    toggle('Noclip', () => S.opts.noclip, (v) => act('noclip', v), 'Fly through walls: <b>W</b>/<b>S</b> along the view, <b>Space</b>/<b>Ctrl</b> up and down, <b>Shift</b> faster. Close the menu to fly.'),
+    toggle(t('noclip'), () => S.opts.noclip, (v) => act('noclip', v), t('flight')),
     head('Movement'),
     toggle('Fast run', () => S.opts.fastRun, (v) => act('fastRun', v)),
     choice('Run speed', arr(S.runRates).map((x) => 'x' + x), () => S.opts.runRate - 1,

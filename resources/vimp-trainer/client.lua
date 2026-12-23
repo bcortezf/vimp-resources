@@ -361,8 +361,8 @@ CreateThread(function()
 	while true do
 		if opts.fastRun or opts.superJump or opts.neverWanted or opts.power > 1 then
 			local p = me()
-			if opts.fastRun then SetPedMoveRateOverride(p, RUN_RATES[opts.runRate] or 2.0) end
-			if opts.superJump then
+			if opts.fastRun and not opts.noclip then SetPedMoveRateOverride(p, RUN_RATES[opts.runRate] or 2.0) end
+			if opts.superJump and not opts.noclip then
 				local jumping = IsPedJumping(p)
 				if jumping and not jumpBoosted then
 					local pr = JUMP_PROFILES[opts.jumpProfile] or JUMP_PROFILES[2]
@@ -410,43 +410,132 @@ CreateThread(function()
 	end
 end)
 
--- Noclip: W and S along the view, Space up, Ctrl down, Shift faster. The keys are read as raw keys (the
--- game still gets them, but the player is frozen in place).
-local keys = {}
-for name, vk in pairs({ W = 0x57, S = 0x53, SPACE = 0x20, CTRL = 0x11, SHIFT = 0x10 }) do
-	RegisterRawKeymap('vimp_trainer_' .. name, function() keys[name] = true end, function() keys[name] = false end, vk)
+-- Noclip owns one entity for the duration of a flight. Never thaw a replacement
+-- ped or another driver's car when the player changes seats or respawns.
+local flight, held = nil, {}
+local bindings = { W = 0x57, A = 0x41, S = 0x53, D = 0x44, SPACE = 0x20, CTRL = 0x11, SHIFT = 0x10 }
+for name, vk in pairs(bindings) do
+	RegisterRawKeymap('vimp_trainer_' .. name, function() held[vk] = true end, function() held[vk] = false end, vk)
+end
+
+local function key(vk, dt)
+	if not GetVimpMovementInput then return held[vk] and dt or 0 end
+	local down, ms = GetVimpMovementInput(vk)
+	if down then return dt end
+	return math.min(ms or 0, 100) * 0.001
+end
+
+local function stopFlight(reason)
+	local f = flight
+	flight, opts.noclip, held = nil, false, {}
+	if not f then return end
+	SetGameKeyboardBlocked(false)
+	if DoesEntityExist(f.entity) then
+		SetEntityCollision(f.entity, true, true, false)
+		FreezeEntityPosition(f.entity, false)
+	end
+	if reason then
+		notify(reason)
+		if open then SendNUIMessage({ type = 'state', state = state() }) end
+	end
 end
 
 local function setNoclip(on)
-	opts.noclip = on
-	local e = mover()
-	FreezeEntityPosition(e, on)
-	SetEntityCollision(e, not on, not on, false)
-	if not on then SetEntityInvincible(me(), opts.god) end
+	if not on then stopFlight(); return true, 'Noclip off' end
+	if flight then return true, 'Noclip on' end
+	local ped, e = me(), mover()
+	if ped == 0 or not DoesEntityExist(e) or IsEntityDead(ped) then return false, 'Wait until you spawn' end
+	if e ~= ped and GetPedInVehicleSeat(e, -1) ~= ped then return false, 'Only the driver can fly' end
+	if IsEntityFrozen(e) or GetEntityCollisionDisabled(e) then return false, 'Already frozen or collision disabled' end
+	if driveActive then return false, 'Stop auto-drive first' end
+	flight = { ped = ped, entity = e, waitForPad = true }
+	opts.noclip = true
+	FreezeEntityPosition(e, true)
+	SetEntityCollision(e, false, false, false)
+	SetGameKeyboardBlocked(true)
+	return true, 'Noclip on. Close the menu to fly.'
+end
+
+-- VI:MP's named DisableControlAction only handles pause. Use its typed GTA VI
+-- native for locomotion, leaving look and pause alone. No GTA V control indices.
+local controls = {
+	'INPUT_MOVE_LR', 'INPUT_MOVE_UD', 'INPUT_MOVE_UP_ONLY', 'INPUT_MOVE_DOWN_ONLY',
+	'INPUT_MOVE_LEFT_ONLY', 'INPUT_MOVE_RIGHT_ONLY', 'INPUT_SPRINT', 'INPUT_JUMP',
+	'INPUT_DUCK', 'INPUT_COVER', 'INPUT_ENTER', 'INPUT_VEH_EXIT', 'INPUT_VEH_MOVE_LR',
+	'INPUT_VEH_MOVE_UD', 'INPUT_VEH_ACCELERATE', 'INPUT_VEH_BRAKE', 'INPUT_VEH_HANDBRAKE',
+}
+local function padMotion(f)
+	local b = Config.Gamepad ~= false and GetGamepadButtons and GetGamepadButtons()
+	if not b then return 0, 0, 0, false end
+	local prefix = f.entity == f.ped and 'INPUT_MOVE_' or 'INPUT_VEH_MOVE_'
+	local x = GetControlNormal(0, prefix .. 'LR')
+	local y = -GetControlNormal(0, prefix .. 'UD')
+	local r = math.sqrt(x*x + y*y)
+	if f.waitForPad then
+		-- Do not turn the menu's select/back press into vertical movement.
+		if r <= 0.18 and b & 0x3200 == 0 then f.waitForPad = false end
+		return 0, 0, 0, false
+	end
+	if r > 0.18 then
+		local scale = math.min(1, (r - 0.18) / 0.82) / r
+		x, y = x * scale, y * scale
+	else
+		x, y = 0, 0
+	end
+	local up = (b & 0x1000 ~= 0 and 1 or 0) - (b & 0x2000 ~= 0 and 1 or 0)
+	return x, y, up, b & 0x200 ~= 0
+end
+
+local function fly(f)
+	local e = f.entity
+	if not rights.player or me() ~= f.ped or not DoesEntityExist(e) or IsEntityDead(f.ped)
+		or mover() ~= e or (e ~= f.ped and GetPedInVehicleSeat(e, -1) ~= f.ped) then
+		return stopFlight('Noclip stopped')
+	end
+	local x, y, z, boost = padMotion(f)
+	for _, control in ipairs(controls) do Citizen.InvokeNative(0xF863094301664992, 0, control, true) end
+	SetEntityVelocity(e, 0.0, 0.0, 0.0)
+	if open or IsNuiFocused() or IsPauseMenuActive() then
+		f.waitForPad = true
+		return
+	end
+	local dt = math.min(GetFrameTime(), 0.05)
+	if dt <= 0 then return end
+	-- Distances in seconds of travel. A tap between polls has its own duration.
+	local side = key(bindings.D, dt) - key(bindings.A, dt)
+	local fore = key(bindings.W, dt) - key(bindings.S, dt)
+	local up = key(bindings.SPACE, dt) - key(bindings.CTRL, dt)
+	local limit = math.max(dt, math.abs(side), math.abs(fore), math.abs(up))
+	side, fore, up = side + x*dt, fore + y*dt, up + z*dt
+	if side == 0 and fore == 0 and up == 0 then return end
+	-- Gameplay camera Euler angles are radians. Strafe stays level at any pitch.
+	local rot = GetGameplayCamRot(2)
+	local s, c = math.sin(rot.z), math.cos(rot.z)
+	local horizontal = fore * math.cos(rot.x)
+	local dx, dy, dz = side*c - horizontal*s, side*s + horizontal*c, up + fore*math.sin(rot.x)
+	local length = math.sqrt(dx*dx + dy*dy + dz*dz)
+	if not (length > 0 and length < math.huge) then return end
+	local speed = (boost or key(bindings.SHIFT, dt) > 0) and 60.0 or 15.0
+	local k = speed * math.min(1, limit / length)
+	local p = GetEntityCoords(e, false)
+	-- The regular coordinate setter can add the model's radius on each frame.
+	SetEntityCoordsNoOffset(e, p.x + dx*k, p.y + dy*k, p.z + dz*k, false, false, false, -1.0)
 end
 
 CreateThread(function()
 	while true do
-		if opts.noclip then
-			local e = mover()
-			FreezeEntityPosition(e, true)
-			SetEntityCollision(e, false, false, false)
-			local p, c = GetEntityCoords(e, false), GetGameplayCamCoord()
-			-- The camera looks at the player: camera -> player is the view direction.
-			local d = p - c
-			local len = #d
-			local f = (keys.W and 1 or 0) - (keys.S and 1 or 0)
-			local u = (keys.SPACE and 1 or 0) - (keys.CTRL and 1 or 0)
-			if len > 0.01 and (f ~= 0 or u ~= 0) then
-				local speed = (keys.SHIFT and 60.0 or 15.0) * GetFrameTime()
-				d = d / len
-				SetEntityCoords(e, p + d * (f * speed) + vector3(0.0, 0.0, u * speed), false, false, false, false, -1.0)
+		if flight then
+			local ok, err = pcall(fly, flight)
+			if not ok then
+				stopFlight('Noclip stopped after an error')
+				print('Noclip: ' .. tostring(err))
 			end
-			Wait(0)
-		else
-			Wait(250)
 		end
+		Wait(flight and 0 or 100)
 	end
+end)
+AddEventHandler('onClientResourceStop', function(res)
+	if res == GetCurrentResourceName() then stopFlight() end
 end)
 
 -- ---- the actions ----------------------------------------------------------------------------------
@@ -470,8 +559,7 @@ actions.god = function(on)
 	return true, opts.god and 'God mode on' or 'God mode off'
 end
 actions.noclip = function(on)
-	setNoclip(on and true or false)
-	return true, opts.noclip and 'Noclip on: W/S move, Space/Ctrl up and down, Shift faster' or 'Noclip off'
+	return setNoclip(on == true)
 end
 actions.wanted = function()
 	ClearPlayerWantedLevel(me())
@@ -927,6 +1015,7 @@ end)
 
 RegisterNetEvent('vimp-trainer:rights', function(r)
 	rights = { player = r.player and true or false, world = r.world and true or false, goTo = r.goTo and true or false }
+	if not rights.player then stopFlight() end
 	players = {}
 	for _, p in ipairs(type(r.players) == 'table' and r.players or {}) do
 		if tonumber(p.id) then players[#players + 1] = { id = math.floor(tonumber(p.id)), name = tostring(p.name or p.id):sub(1, 40) } end
