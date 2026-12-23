@@ -17,7 +17,7 @@ const I18N = {
   en: {
     flight: 'Close the menu to fly. Move with <b>WASD</b> or the left stick. Look with the mouse or right stick. Rise / descend with Space / Ctrl or A / B. Hold Shift or RB for boost.',
     main: 'Main', player: 'Player', vehicles: 'Vehicles', teleport: 'Teleport', weapons: 'Weapons', world: 'World',
-    misc: 'Misc', anims: 'Animations', driving: 'Driving', weatherAll: 'All weather', heal: 'Heal', god: 'God mode',
+    misc: 'Misc', settings: 'Settings', anims: 'Animations', driving: 'Driving', weatherAll: 'All weather', heal: 'Heal', god: 'God mode',
     noclip: 'Noclip', jumpStrength: 'Jump strength', driveWp: 'Drive to waypoint', driveWander: 'Cruise (wander)',
     driveStop: 'Stop auto-drive', scenarioStop: 'Stop animation', moreWeather: 'More weather types',
     admins: 'admins', keysMove: 'move', keysSelect: 'select', keysChange: 'change', keysBack: 'back', keysClose: 'close',
@@ -25,7 +25,7 @@ const I18N = {
   es: {
     flight: 'Cierra el menú para volar. Muévete con <b>WASD</b> o el stick izquierdo. Mira con el ratón o el stick derecho. Sube y baja con Espacio / Ctrl o A / B. Acelera con Mayús o RB.',
     main: 'Principal', player: 'Jugador', vehicles: 'Vehículos', teleport: 'Teletransporte', weapons: 'Armas',
-    world: 'Mundo', misc: 'Varios', anims: 'Animaciones', driving: 'Conducción', weatherAll: 'Todo el clima',
+    world: 'Mundo', misc: 'Varios', settings: 'Ajustes', anims: 'Animaciones', driving: 'Conducción', weatherAll: 'Todo el clima',
     heal: 'Curar', god: 'Modo dios', noclip: 'Noclip', jumpStrength: 'Fuerza de salto', driveWp: 'Conducir al waypoint',
     driveWander: 'Paseo automático', driveStop: 'Parar auto-conducción', scenarioStop: 'Parar animación',
     moreWeather: 'Más tipos de clima', admins: 'admins', keysMove: 'mover', keysSelect: 'elegir', keysChange: 'cambiar',
@@ -92,6 +92,7 @@ const PAGES = {
       r.push(link(t('anims'), 'anims', String(D.scenarios.list.length), 'In-place scenarios (Kerosene catalog). Get out of a vehicle first.'));
     }
     r.push(link(t('misc'), 'misc', '', 'Position and speed on screen, radio, camera.'));
+    r.push(link(t('settings'), 'settings', '', 'The key and the controller chord that open the menu.'));
     return { title: t('main'), rows: r };
   },
 
@@ -275,6 +276,19 @@ const PAGES = {
     return { title: 'Locations', rows: r };
   },
 
+  settings: () => {
+    const next = (cur, n, d) => (((cur + d) % n) + n) % n;  // a 0-based index, wrapping
+    const keys = arr(S.openKeys);
+    const r = [choice('Menu key', keys, () => S.opts.openKey - 1, (d) => act('openKey', next(S.opts.openKey - 1, keys.length, d) + 1),
+      () => {}, '<b>← →</b> choose the keyboard key that opens and closes the menu.')];
+    if (S.gamepad) {
+      const combos = ['Off'].concat(arr(S.padCombos));
+      r.push(choice('Controller chord', combos, () => S.opts.padCombo, (d) => act('padCombo', next(S.opts.padCombo, combos.length, d)),
+        () => {}, 'Hold the first button, then press the second (LB + RB: either order). <b>Off</b>: the controller still drives the menu once the key opened it.'));
+    }
+    return { title: t('settings'), rows: r };
+  },
+
   misc: () => ({ title: 'Misc', rows: [
     toggle('Show position', () => S.opts.showCoords, (v) => act('hud', { what: 'showCoords', on: v }), 'x, y, z at the bottom right, also with the menu closed.'),
     toggle('Speedometer', () => S.opts.showSpeed, (v) => act('hud', { what: 'showSpeed', on: v }), 'km/h at the bottom right.'),
@@ -414,7 +428,9 @@ function render() {
   $('detail').innerHTML = (r && r.detail) || '&nbsp;';
   $('keys').innerHTML = `<span><kbd>↑↓</kbd>${t('keysMove')}</span><span><kbd>Enter</kbd>${t('keysSelect')}</span>` +
     `<span><kbd>←→</kbd>${t('keysChange')}</span><span><kbd>Backspace</kbd>${t('keysBack')}</span>` +
-    `<span><kbd>${esc(S.key || 'F1')}</kbd>${t('keysClose')}</span>`;
+    `<span><kbd>${esc(S.key || 'F1')}</kbd>${t('keysClose')}</span>` +
+    (S.gamepad ? `<span><kbd>A</kbd>${t('keysSelect')}</span><span><kbd>B</kbd>${t('keysBack')}</span>` +
+      (S.opts.padCombo > 0 ? `<span><kbd>${esc(arr(S.padCombos)[S.opts.padCombo - 1])}</kbd>${t('keysClose')}</span>` : '') : '');
   const f = list.querySelector('.field');
   if (f) {
     f.focus();
@@ -459,39 +475,47 @@ function close() {
   post('close');
 }
 
-window.addEventListener('keydown', (e) => {
-  if ($('menu').hidden || editing) return;
+// A key of the keyboard, or one the pad stands for (client.lua). False: not ours, the page keeps it.
+function handleKey(key) {
   const r = rows[stack[stack.length - 1].sel];
-  switch (e.key) {
+  switch (key) {
     case 'ArrowUp': move(-1); break;
     case 'ArrowDown': move(1); break;
     case 'ArrowLeft':
     case 'ArrowRight': {
-      const d = e.key === 'ArrowLeft' ? -1 : 1;
+      const d = key === 'ArrowLeft' ? -1 : 1;
       if (r && r.type === 'choice') { r.change(d); render(); }
       else if (r && r.type === 'toggle' && r.get() !== d > 0) r.set(d > 0);
-      else if (d < 0) back(e.key);
+      else if (d < 0) back(key);
       else if (r && r.type === 'link') activate();
       break;
     }
     case 'Enter':
     case ' ': activate(); break;
-    case 'Backspace': back(e.key); break;
-    case 'Escape': closeOnUp = e.key; break;
+    case 'Backspace': back(key); break;
+    case 'Escape': closeOnUp = key; break;
     case 'Delete': if (r && r.forget) r.forget(); break;
     default:
-      if (S && e.key === (S.key || 'F1')) closeOnUp = e.key;
-      else return;
+      if (S && key === (S.key || 'F1')) closeOnUp = key;
+      else return false;
   }
-  e.preventDefault();
+  return true;
+}
+
+function keyUp(key) {
+  if (!closeOnUp || key !== closeOnUp) return false;
+  closeOnUp = null;
+  if (!$('menu').hidden) close();
+  return true;
+}
+
+window.addEventListener('keydown', (e) => {
+  if ($('menu').hidden || editing) return;
+  if (handleKey(e.key)) e.preventDefault();
 });
 
 window.addEventListener('keyup', (e) => {
-  if (closeOnUp && e.key === closeOnUp) {
-    closeOnUp = null;
-    e.preventDefault();
-    if (!$('menu').hidden) close();
-  }
+  if (keyUp(e.key)) e.preventDefault();
 });
 
 window.addEventListener('message', (e) => {
@@ -514,6 +538,11 @@ window.addEventListener('message', (e) => {
     render();
   } else if (m.type === 'toast') {
     toast(m.text, m.kind);
+  } else if (m.type === 'pad') {
+    if ($('menu').hidden) return;
+    if (m.up) keyUp(m.key);
+    else if (!editing) handleKey(m.key);
+    else if (m.key === 'Backspace' || m.key === 'Escape') { editing = false; render(); }  // a pad cannot type: B leaves the field
   } else if (m.type === 'hud') {
     const h = $('hud');
     h.hidden = m.pos == null && m.speed == null;
