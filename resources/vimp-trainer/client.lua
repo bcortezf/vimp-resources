@@ -498,6 +498,7 @@ local controls = {
 	'INPUT_DUCK', 'INPUT_COVER', 'INPUT_ENTER', 'INPUT_VEH_EXIT', 'INPUT_VEH_MOVE_LR',
 	'INPUT_VEH_MOVE_UD', 'INPUT_VEH_ACCELERATE', 'INPUT_VEH_BRAKE', 'INPUT_VEH_HANDBRAKE',
 }
+local PAD_BOOST = 0x0040 -- XINPUT_GAMEPAD_LEFT_THUMB (L3). RB belongs to the menu chord.
 local function padMotion(f)
 	local b = Config.Gamepad ~= false and GetGamepadButtons and GetGamepadButtons()
 	local x, y
@@ -516,7 +517,7 @@ local function padMotion(f)
 	local r = math.sqrt(x*x + y*y)
 	if f.waitForPad then
 		-- Do not turn the menu's select/back press into vertical movement.
-		if r <= 0.18 and b & 0x3200 == 0 then f.waitForPad = false end
+		if r <= 0.18 and b & (0x3000 | PAD_BOOST) == 0 then f.waitForPad = false end
 		return 0, 0, 0, false
 	end
 	if r > 0.18 then
@@ -526,7 +527,7 @@ local function padMotion(f)
 		x, y = 0, 0
 	end
 	local up = (b & 0x1000 ~= 0 and 1 or 0) - (b & 0x2000 ~= 0 and 1 or 0)
-	return x, y, up, b & 0x200 ~= 0
+	return x, y, up, b & PAD_BOOST ~= 0
 end
 
 local function fly(f)
@@ -1058,6 +1059,7 @@ end)
 local sentStatic = false
 local function setOpen(on)
 	open = on
+	if flight then flight.waitForPad = true end
 	if on then TriggerServerEvent('vimp-trainer:hello') end
 	if on and not sentStatic then
 		-- One message per list: the places alone are about 100 KB.
@@ -1115,15 +1117,29 @@ if Config.Gamepad ~= false and GetGamepadButtons then
 	local KEYS = { [0x1] = 'ArrowUp', [0x2] = 'ArrowDown', [0x4] = 'ArrowLeft', [0x8] = 'ArrowRight',
 		[0x1000] = 'Enter', [0x2000] = 'Backspace', [0x4000] = 'Delete' }  -- not Start: the game would get it (pause menu)
 	local DPAD = 0xF
+	-- Require a centered stick on entry. A held flight direction must not
+	-- select a row as the menu opens. Lock one direction until released.
+	local function menuStick(previous)
+		if not GetGamepadAxes then return 0 end
+		local x, y = GetGamepadAxes()
+		if not x then return nil end
+		if math.max(math.abs(x), math.abs(y)) < 0.32 then return 0 end
+		if previous == nil then return nil end
+		if previous ~= 0 then return previous end
+		if math.abs(y) >= 0.60 and math.abs(y) >= math.abs(x) then return y > 0 and 1 or 2 end
+		if math.abs(x) >= 0.60 then return x < 0 and 4 or 8 end
+		return 0
+	end
 	CreateThread(function()
 		local last, dir, nextRepeat = 0, 0, 0
+		local stick
 		while true do
 			Wait(0)
 			local b = GetGamepadButtons() or 0
 			local pressed, released = b & ~last, last & ~b
 			last = b
 			local c = PAD_COMBOS[opts.padCombo]
-			if c then
+			if c and (open or (not IsNuiFocused() and not IsPauseMenuActive())) then
 				local both, hit = c.hold | c.press, false
 				if c.either then hit = pressed & both ~= 0 and b & both == both
 				else hit = pressed & c.press ~= 0 and b & c.hold ~= 0 end
@@ -1134,6 +1150,13 @@ if Config.Gamepad ~= false and GetGamepadButtons then
 			end
 			if open then
 				local now = GetGameTimer()
+				-- Only physical buttons can trigger the open/close chord.
+				local previous = stick or 0
+				stick = menuStick(stick)
+				local current = stick or 0
+				pressed = (pressed & ~previous) | (current & ~previous & ~b)
+				released = (released & ~current) | (previous & ~current & ~b)
+				b = b | current
 				for bit, key in pairs(KEYS) do
 					if pressed & bit ~= 0 then SendNUIMessage({ type = 'pad', key = key }) end
 					-- Keys that close the page do it on release (app.js closeOnUp), so the game never gets B held.
@@ -1142,12 +1165,14 @@ if Config.Gamepad ~= false and GetGamepadButtons then
 				-- A held d-pad direction repeats: 400 ms, then every 80 ms (1,414 places to scroll).
 				if pressed & DPAD ~= 0 then dir, nextRepeat = pressed & DPAD, now + 400
 				elseif b & dir == 0 then dir = 0
-				elseif dir ~= 0 and now >= nextRepeat then
+				elseif dir ~= 0 and now >= nextRepeat and (dir & 3 ~= 0 or current == 0) then
 					nextRepeat = now + 80
 					for bit, key in pairs(KEYS) do
 						if dir & bit ~= 0 then SendNUIMessage({ type = 'pad', key = key }) end
 					end
 				end
+			else
+				stick, dir = nil, 0
 			end
 		end
 	end)

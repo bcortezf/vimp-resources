@@ -15,7 +15,7 @@ let D = {
 };
 const I18N = {
   en: {
-    flight: 'Close the menu to fly. Move with <b>WASD</b> or the left stick. Look with the mouse or right stick. Rise / descend with Space / Ctrl or A / B. Hold Shift or RB for boost.',
+    flight: 'Close the menu to fly. Move with <b>WASD</b> or the left stick. Look with the mouse or right stick. Rise / descend with Space / Ctrl or A / B. Hold Shift or press and hold the left stick (L3) for boost.',
     main: 'Main', player: 'Player', vehicles: 'Vehicles', teleport: 'Teleport', weapons: 'Weapons', world: 'World',
     misc: 'Misc', settings: 'Settings', anims: 'Animations', driving: 'Driving', weatherAll: 'All weather', heal: 'Heal', god: 'God mode',
     noclip: 'Noclip', jumpStrength: 'Jump strength', driveWp: 'Drive to waypoint', driveWander: 'Cruise (wander)',
@@ -23,7 +23,7 @@ const I18N = {
     admins: 'admins', keysMove: 'move', keysSelect: 'select', keysChange: 'change', keysBack: 'back', keysClose: 'close',
   },
   es: {
-    flight: 'Cierra el menú para volar. Muévete con <b>WASD</b> o el stick izquierdo. Mira con el ratón o el stick derecho. Sube y baja con Espacio / Ctrl o A / B. Acelera con Mayús o RB.',
+    flight: 'Cierra el menú para volar. Muévete con <b>WASD</b> o el stick izquierdo. Mira con el ratón o el stick derecho. Sube y baja con Espacio / Ctrl o A / B. Mantén pulsado Mayús o el stick izquierdo (L3) para acelerar.',
     main: 'Principal', player: 'Jugador', vehicles: 'Vehículos', teleport: 'Teletransporte', weapons: 'Armas',
     world: 'Mundo', misc: 'Varios', settings: 'Ajustes', anims: 'Animaciones', driving: 'Conducción', weatherAll: 'Todo el clima',
     heal: 'Curar', god: 'Modo dios', noclip: 'Noclip', jumpStrength: 'Fuerza de salto', driveWp: 'Conducir al waypoint',
@@ -429,7 +429,7 @@ function render() {
   $('keys').innerHTML = `<span><kbd>↑↓</kbd>${t('keysMove')}</span><span><kbd>Enter</kbd>${t('keysSelect')}</span>` +
     `<span><kbd>←→</kbd>${t('keysChange')}</span><span><kbd>Backspace</kbd>${t('keysBack')}</span>` +
     `<span><kbd>${esc(S.key || 'F1')}</kbd>${t('keysClose')}</span>` +
-    (S.gamepad ? `<span><kbd>A</kbd>${t('keysSelect')}</span><span><kbd>B</kbd>${t('keysBack')}</span>` +
+    (S.gamepad ? `<span><kbd>D-pad / LS</kbd>${t('keysMove')}</span><span><kbd>A</kbd>${t('keysSelect')}</span><span><kbd>B</kbd>${t('keysBack')}</span>` +
       (S.opts.padCombo > 0 ? `<span><kbd>${esc(arr(S.padCombos)[S.opts.padCombo - 1])}</kbd>${t('keysClose')}</span>` : '') : '');
   const f = list.querySelector('.field');
   if (f) {
@@ -521,6 +521,7 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('message', (e) => {
   const m = e.data || {};
   if (m.type === 'open') {
+    closeOnUp = null;
     S = m.state;
     stack = [{ page: 'main', sel: 0 }];
     pick.rain = pick.wind = null;

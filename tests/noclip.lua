@@ -2,6 +2,7 @@
 -- Load the actual trainer and exercise the same NUI callback used by F1.
 local dir = 'resources/vimp-trainer/'
 local events, callbacks, commands, threads, raw = {}, {}, {}, {}, {}
+local now, inputs = 0, {}
 local frame, keys, stick, pad, ped, car, driver, dead, focus, paused, blocked
 local frozen, disabled, pos, camera, writes, controls = {}, {}, {}, {}, 0, {}
 frame, keys, stick, pad, ped, car, driver = 1/60, {}, {0,0}, 0, 1, 0, 1
@@ -18,6 +19,7 @@ function CreateThread(f)
 		local name=debug.getupvalue(f,i)
 		if not name then break end
 		if name=='fly' then threads.flight=coroutine.create(f) end
+		if name=='menuStick' then threads.menu=coroutine.create(f) end
 	end
 end
 Wait=coroutine.yield
@@ -50,7 +52,10 @@ function SetEntityVelocity(_,x,y,z) assert(x==0 and y==0 and z==0) end
 function GetResourceKvpString() end
 function AddStateBagChangeHandler() end
 function RegisterKeyMapping() end
-function SendNUIMessage() end
+function GetGameTimer() return now end
+function SendNUIMessage(m)
+	if m.type=='pad' and not m.up then inputs[#inputs+1]=m.key end
+end
 function TriggerServerEvent() end
 Citizen={InvokeNative=function(id,group,name,on)
 	assert(id==0xF863094301664992 and group==0 and on)
@@ -107,7 +112,10 @@ stick={0,-1}; tick(60); near(pos.y,15)
 stick={-1,0}; tick(60); near(pos.x,-22.5)
 stick={1,0}; tick(60); near(pos.x,-7.5)
 stick={0,0}; tick(60); near(pos.x,-7.5); near(pos.y,15)
-stick={0,0}; pad=0x1200; tick(60); near(pos.z,83)
+stick={0,1}; pad=0x40; tick(60); near(pos.y,75)
+pad=0; tick(60); near(pos.y,90)
+pad=0x200; tick(60); near(pos.y,105)
+stick={0,0}; pad=0x1040; tick(60); near(pos.z,83)
 pad=0x2000; tick(60); near(pos.z,68)
 paused=true; tick(); paused=false; tick(2); near(pos.z,68)
 pad=0; tick(); pad=0x1000; tick(); near(pos.z,68.25)
@@ -125,4 +133,27 @@ assert(toggle(true)); raw[87][1](); pos.y=0; tick(60); near(pos.y,15); raw[87][2
 events.onClientResourceStop('other'); assert(frozen[3])
 events.onClientResourceStop('vimp-trainer'); restored(3)
 assert(toggle(true)); events.onResourceStop('vimp-trainer'); restored(3)
+local function menu(buttons, x, y, elapsed)
+	pad,stick,now=buttons,{x,y},now+(elapsed or 16)
+	local ok,err=coroutine.resume(threads.menu)
+	assert(ok,err)
+end
+menu(0,0,0)
+menu(0x200,0,1)
+menu(0x202,0,1)
+assert(focus and #inputs==0)
+menu(0,0,1,500); assert(#inputs==0)
+menu(0,0,0)
+menu(0,0,-1); menu(0,0,-0.53,390); assert(#inputs==1)
+menu(0,0,-1,20); menu(0,0,0)
+menu(1,0,0); menu(0,0,0)
+menu(0,1,0); menu(0,1,0,500); menu(0,0,0)
+menu(0x1000,0,0); menu(0,0,0); menu(0x2000,0,0); menu(0,0,0)
+assert(table.concat(inputs,',')=='ArrowDown,ArrowDown,ArrowUp,ArrowRight,Enter,Backspace')
+assert(toggle(true)); local before=writes
+menu(0x202,0,1); assert(not focus); tick(5)
+menu(0x1000,0,1); tick(5); assert(writes==before)
+menu(0,0,0); tick(); menu(0x40,0,1); tick(); assert(writes==before+1)
+assert(not toggle(false)); restored(3)
+print('PASS: RB + down, stick and D-pad navigation, repeat, A/B, menu handoff, L3 boost and release')
 print('PASS: trainer callback, 30/60/144 Hz, camera, WASD, taps, pad, focus, vehicle, death, rights, stop')

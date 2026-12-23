@@ -12,7 +12,7 @@ Config.Key = 'F1'
 Config.Gamepad = true
 
 -- Menu language sent to the NUI (`en` or `es`). English strings stay in the code as fallback.
-Config.Locale = 'es'
+Config.Locale = 'en'
 
 -- When true, trainer toggles (not noclip) are saved on this PC and restored on join.
 Config.RememberOptions = true

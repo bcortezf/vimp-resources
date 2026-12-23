@@ -21,7 +21,7 @@ In the game, **F1** opens and closes the menu (`Config.Key` in `config.lua`; the
 open it has the keyboard and the mouse: **↑ ↓** move, **Enter** selects, **← →** change a value or toggle,
 **Backspace** goes back, **Esc** or **F1** closes. The mouse works too.
 
-With a controller: **RB + d-pad down** opens and closes the menu, the **d-pad** moves (hold to scroll) and changes
+With a controller, **RB + d-pad down** opens and closes the menu. The **d-pad** or **left stick** moves (hold to scroll) and changes
 values, **A** selects, **B** goes back, **X** forgets a saved place (B on the first page closes). It needs a VI:MP whose `vimp.asi`
 has `GetGamepadButtons`; `Config.Gamepad = false` turns it off.
 
@@ -74,7 +74,7 @@ The long lists are in `data/` and are generated: `python tools/gen_data.py --vic
 --kerosene <Kerosene checkout>` writes `vehicles.lua`, `weapons.lua`, `looks.lua`, `locations.lua`, `weathers.lua`
 and `scenarios.lua`. The places are community-placed and approximate; the menu lands on the ground at their x and y.
 
-`Config.Locale` (`en` or `es`) changes the main menu labels and key hints. Default in this tree is `es`.
+`Config.Locale` (`en` or `es`) changes the main menu labels and key hints. Default in this tree is `en`.
 
 A place with `indoors = true` (Jason's house) is reached on foot: a player in a vehicle gets out of it first, so the
 vehicle does not end up inside the house.
@@ -116,7 +116,7 @@ The trainer keeps the normal look controls. Forward follows the camera pitch, an
 | Move or strafe | W / A / S / D | Left stick |
 | Look | Mouse | Right stick |
 | Rise / descend | Space / Ctrl | A / B |
-| Boost from 15 to 60 m/s | Hold Shift | Hold RB |
+| Boost from 15 to 60 m/s | Hold Shift | Press and hold the left stick (L3) |
 
 Use the same toggle to exit close to a solid surface. Gravity resumes immediately. A passenger cannot
 start flight. Flight ends on death, a different player model or vehicle, loss of the driver seat, permission
