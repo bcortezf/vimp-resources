@@ -429,7 +429,6 @@ local function stopFlight(reason)
 	local f = flight
 	flight, opts.noclip, held = nil, false, {}
 	if not f then return end
-	SetGameKeyboardBlocked(false)
 	if DoesEntityExist(f.entity) then
 		SetEntityCollision(f.entity, true, true, false)
 		FreezeEntityPosition(f.entity, false)
@@ -452,10 +451,10 @@ local function setNoclip(on)
 	opts.noclip = true
 	FreezeEntityPosition(e, true)
 	SetEntityCollision(e, false, false, false)
-	SetGameKeyboardBlocked(true)
 	return true, 'Noclip on. Close the menu to fly.'
 end
 
+-- Blocking the whole keyboard also hides held keys from GetVimpMovementInput.
 -- VI:MP's named DisableControlAction only handles pause. Use its typed GTA VI
 -- native for locomotion, leaving look and pause alone. No GTA V control indices.
 local controls = {
@@ -466,10 +465,19 @@ local controls = {
 }
 local function padMotion(f)
 	local b = Config.Gamepad ~= false and GetGamepadButtons and GetGamepadButtons()
-	if not b then return 0, 0, 0, false end
-	local prefix = f.entity == f.ped and 'INPUT_MOVE_' or 'INPUT_VEH_MOVE_'
-	local x = GetControlNormal(0, prefix .. 'LR')
-	local y = -GetControlNormal(0, prefix .. 'UD')
+	local x, y
+	if b and GetGamepadAxes then
+		x, y = GetGamepadAxes()
+	elseif b then
+		-- Older clients only expose the game's mapped axes. Up is negative.
+		local prefix = f.entity == f.ped and 'INPUT_MOVE_' or 'INPUT_VEH_MOVE_'
+		local axis = GetControlUnboundNormal or GetControlNormal
+		x, y = axis(0, prefix .. 'LR'), -axis(0, prefix .. 'UD')
+	end
+	if not x then
+		f.waitForPad = true
+		return 0, 0, 0, false
+	end
 	local r = math.sqrt(x*x + y*y)
 	if f.waitForPad then
 		-- Do not turn the menu's select/back press into vertical movement.

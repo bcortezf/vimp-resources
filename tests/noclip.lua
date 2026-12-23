@@ -8,7 +8,7 @@ frame, keys, stick, pad, ped, car, driver = 1/60, {}, {0,0}, 0, 1, 0, 1
 camera.x, camera.z = 0, 0
 pos.x, pos.y, pos.z = 5, 0, 8
 function RegisterRawKeymap(_,down,up,vk) raw[vk]={down,up} end
-function GetVimpMovementInput(k) return keys[k]==true, tonumber(keys[k]) or 0 end
+function GetVimpMovementInput(k) return not blocked and keys[k]==true, tonumber(keys[k]) or 0 end
 function RegisterNUICallback(k,f) callbacks[k]=f end
 function RegisterCommand(k,f) commands[k]=f end
 function RegisterNetEvent(k,f) events[k]=f end
@@ -74,7 +74,7 @@ end
 local function near(a,b) assert(math.abs(a-b)<1e-6,('%f ~= %f'):format(a,b)) end
 local function restored(e) assert(not frozen[e] and not disabled[e] and not blocked) end
 commands.trainer()
-assert(toggle(true) and blocked)
+assert(toggle(true) and not blocked)
 keys[87]=true
 tick()
 assert(writes==0 and controls.INPUT_MOVE_LR and not controls.INPUT_LOOK_LR)
@@ -99,6 +99,14 @@ camera.z=0; keys={}; local count=writes
 stick={0.05,-0.05}; tick(100); assert(writes==count)
 stick={0,-1}; pos.y=0; tick(60); near(pos.y,15)
 stick={0.59,0}; tick(60); near(pos.x,-7.5)
+-- Direct stick axes still work when the game suppresses all locomotion.
+function GetControlNormal() return 0 end
+function GetGamepadAxes() return stick[1],stick[2],0,0 end
+stick={0,1}; tick(60); near(pos.y,30); near(pos.z,23)
+stick={0,-1}; tick(60); near(pos.y,15)
+stick={-1,0}; tick(60); near(pos.x,-22.5)
+stick={1,0}; tick(60); near(pos.x,-7.5)
+stick={0,0}; tick(60); near(pos.x,-7.5); near(pos.y,15)
 stick={0,0}; pad=0x1200; tick(60); near(pos.z,83)
 pad=0x2000; tick(60); near(pos.z,68)
 paused=true; tick(); paused=false; tick(2); near(pos.z,68)
@@ -114,7 +122,7 @@ assert(not toggle(true,false)); events['vimp-trainer:rights']({player=true})
 frozen[3]=true; assert(not toggle(true,false)); assert(frozen[3]); frozen[3]=false
 GetVimpMovementInput=nil
 assert(toggle(true)); raw[87][1](); pos.y=0; tick(60); near(pos.y,15); raw[87][2]()
-events.onClientResourceStop('other'); assert(blocked)
+events.onClientResourceStop('other'); assert(frozen[3])
 events.onClientResourceStop('vimp-trainer'); restored(3)
 assert(toggle(true)); events.onResourceStop('vimp-trainer'); restored(3)
 print('PASS: trainer callback, 30/60/144 Hz, camera, WASD, taps, pad, focus, vehicle, death, rights, stop')

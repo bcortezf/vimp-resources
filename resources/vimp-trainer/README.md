@@ -113,7 +113,8 @@ Use the same toggle to exit close to a solid surface. Gravity resumes immediatel
 start flight. Flight ends on death, a different player model or vehicle, loss of the driver seat, permission
 revocation, or resource stop. Existing trainer permissions apply. Noclip starts off after a restart.
 
-Target client: VI:MP 0.3.8. Older clients without GetVimpMovementInput use held keys only.
+Direct stick input requires a VI:MP client with `GetGamepadAxes`. On 0.3.8 the trainer falls back to
+game movement controls, which may read zero while frozen. Clients without `GetVimpMovementInput` use held keys only.
 Run `lua tests/noclip.lua` from the repository root to exercise the menu callback with simulated inputs.
 For a rendered check, verify all four horizontal directions at level pitch, stationary hover, boost, menu
 focus, a vehicle exit and normal walking after switching off. Repeat with a physical controller.
