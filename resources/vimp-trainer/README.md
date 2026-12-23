@@ -21,9 +21,18 @@ In the game, **F1** opens and closes the menu (`Config.Key` in `config.lua`; the
 open it has the keyboard and the mouse: **↑ ↓** move, **Enter** selects, **← →** change a value or toggle,
 **Backspace** goes back, **Esc** or **F1** closes. The mouse works too.
 
+With a controller, **RB + d-pad down** opens and closes the menu. The **d-pad** or **left stick** moves (hold to scroll) and changes
+values, **A** selects, **B** goes back, **X** forgets a saved place (B on the first page closes). It needs a VI:MP whose `vimp.asi`
+has `GetGamepadButtons`; `Config.Gamepad = false` turns it off.
+
+*Settings* (main page) picks the key that opens the menu (`Config.Key`, F1, Home, End, Page Up, Page Down, Pause) and
+the controller chord, as in Menyoo: RB + d-pad down, LB + RB, LB + d-pad down, LB + d-pad right, RB + d-pad right,
+LB + Back, RB + Back, RB + d-pad left, or off. Hold the first button, then press the second (LB + RB in either
+order). Both are saved on the PC.
+
 | Page | What it does |
 |---|---|
-| Player | Heal (health and the ped's vitals), god mode, noclip (W/S along the view, Space/Ctrl up and down, Shift faster). Movement: fast run (x1.25 to x3), unlimited stamina, super jump with **low / normal / high** strength, launch up, no ragdoll. Wanted level: clear, never wanted, police ignore you, set 0 to 5. With `Config.RememberOptions`, toggles are saved on the PC (not noclip) |
+| Player | Heal (health and the ped's vitals), god mode, noclip (keyboard and controller, see below). Movement: fast run (x1.25 to x3), unlimited stamina, super jump with **low / normal / high** strength, launch up, no ragdoll. Wanted level: clear, never wanted, police ignore you, set 0 to 5. With `Config.RememberOptions`, toggles are saved on the PC (not noclip) |
 | Vehicles | Make a vehicle from the list (the server's picks, then the game's 325 models by class, with a search) or by its 64-bit model key; the player gets in at the wheel, and the trainer's previous vehicle goes. Repair, put back on its wheels, vehicle god mode, auto repair, seatbelt, delete, and the current vehicle's model key. *Driving*: engine power (x1 to x50), **drive to the map waypoint** or **cruise**, stop auto-drive, speed boost, stop, jump (strength follows Player > jump strength), fix tyres. *Doors, lights and engine*: open, close, lock and unlock the doors, lights, engine. *Looks*: paint 1 to 5, window tint, neon, wheels and rims |
 | Teleport | To the map's waypoint (waits for the ground to load), a **named place** (1,414 over Leonida: search, the 25 nearest, or by region and category), **to another player**, back to where you were before the last teleport, into the nearest vehicle (the wheel when it is free, else a free seat), 5 m forward, up or down, the server's places, the player's own places (saved on their PC, **Delete** forgets one), coordinates (`x, y` lands on the ground) |
 | Weapons | Any of the game's 117 weapons one by one or a whole class (needs a VI:MP with `GiveWeaponToPed`: the branch `feat/give-weapon`, after 0.2.7), the game's weapon sets (cheat loadouts), refill the current weapon, infinite ammo |
@@ -65,7 +74,7 @@ The long lists are in `data/` and are generated: `python tools/gen_data.py --vic
 --kerosene <Kerosene checkout>` writes `vehicles.lua`, `weapons.lua`, `looks.lua`, `locations.lua`, `weathers.lua`
 and `scenarios.lua`. The places are community-placed and approximate; the menu lands on the ground at their x and y.
 
-`Config.Locale` (`en` or `es`) changes the main menu labels and key hints. Default in this tree is `es`.
+`Config.Locale` (`en` or `es`) changes the main menu labels and key hints. Default in this tree is `en`.
 
 A place with `indoors = true` (Jason's house) is reached on foot: a player in a vehicle gets out of it first, so the
 vehicle does not end up inside the house.
@@ -96,6 +105,28 @@ police siren parts (they need in-memory vehicle mod definitions; the Lua trainer
 `tools/trainer-test.ps1` (not sent to players: `fxmanifest.lua` lists the client files) takes the
 `JUEGO-EN-USO.txt` lock, installs a built `vimp.asi`, starts a server with this resource, drives the menu by keys and
 saves screenshots. `-Repo` (or `VIMP_REPO`) is the built VI:MP checkout.
+
+## Noclip
+
+Use **F1 → Player → Noclip** and close the menu. Center the stick and release the menu buttons before moving.
+The trainer keeps the normal look controls. Forward follows the camera pitch, and strafing stays level.
+
+| Action | Keyboard | Controller |
+|---|---|---|
+| Move or strafe | W / A / S / D | Left stick |
+| Look | Mouse | Right stick |
+| Rise / descend | Space / Ctrl | A / B |
+| Boost from 15 to 60 m/s | Hold Shift | Press and hold the left stick (L3) |
+
+Use the same toggle to exit close to a solid surface. Gravity resumes immediately. A passenger cannot
+start flight. Flight ends on death, a different player model or vehicle, loss of the driver seat, permission
+revocation, or resource stop. Existing trainer permissions apply. Noclip starts off after a restart.
+
+Direct stick input requires a VI:MP client with `GetGamepadAxes`. On 0.3.8 the trainer falls back to
+game movement controls, which may read zero while frozen. Clients without `GetVimpMovementInput` use held keys only.
+Run `lua tests/noclip.lua` from the repository root to exercise the menu callback with simulated inputs.
+For a rendered check, verify all four horizontal directions at level pitch, stationary hover, boost, menu
+focus, a vehicle exit and normal walking after switching off. Repeat with a physical controller.
 
 ## Credits
 

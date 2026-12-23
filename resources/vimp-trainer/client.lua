@@ -12,6 +12,27 @@ local opts = {
 	runRate = 3,   -- index into RUN_RATES
 	power = 1,     -- index into POWERS (1: the vehicle's own)
 	jumpProfile = 2, -- index into JUMP_PROFILES
+	openKey = 1,     -- index into OPEN_KEYS
+	padCombo = Config.Gamepad == false and 0 or 1, -- index into PAD_COMBOS (0: no controller chord)
+}
+-- The keys the menu can open with (Settings), the first being Config.Key. name: the page's KeyboardEvent.key; vk: for
+-- RegisterRawKeymap. F2 to F11, Insert, Delete and ` are taken by VI:MP, larp, ViceHook or the menu itself.
+local OPEN_KEYS = { { name = Config.Key or 'F1' } }
+for _, k in ipairs({ { name = 'F1', vk = 0x70 }, { name = 'Home', vk = 0x24 }, { name = 'End', vk = 0x23 },
+	{ name = 'PageUp', vk = 0x21 }, { name = 'PageDown', vk = 0x22 }, { name = 'Pause', vk = 0x13 } }) do
+	if k.name ~= OPEN_KEYS[1].name then OPEN_KEYS[#OPEN_KEYS + 1] = k end
+end
+-- Menyoo's controller chords (XINPUT_GAMEPAD_* bits): hold the first button, then press the second, so a press the
+-- other way round stays the game's; LB + RB works in either order.
+local PAD_COMBOS = {
+	{ name = 'RB + D-pad down', hold = 0x200, press = 0x2 },
+	{ name = 'LB + RB', hold = 0x100, press = 0x200, either = true },
+	{ name = 'LB + D-pad down', hold = 0x100, press = 0x2 },
+	{ name = 'LB + D-pad right', hold = 0x100, press = 0x8 },
+	{ name = 'RB + D-pad right', hold = 0x200, press = 0x8 },
+	{ name = 'LB + Back', hold = 0x100, press = 0x20 },
+	{ name = 'RB + Back', hold = 0x200, press = 0x20 },
+	{ name = 'RB + D-pad left', hold = 0x200, press = 0x4 },
 }
 local RUN_RATES = { 1.25, 1.5, 2.0, 2.5, 3.0 }
 local POWERS = { 1.0, 2.0, 5.0, 10.0, 25.0, 50.0 }
@@ -62,6 +83,7 @@ end
 local PERSIST_KEYS = {
 	'god', 'infAmmo', 'vehGod', 'noRagdoll', 'stamina', 'fastRun', 'superJump', 'neverWanted', 'policeIgnore',
 	'vehAutoRepair', 'seatbelt', 'showCoords', 'showSpeed', 'runRate', 'power', 'jumpProfile',
+	'openKey', 'padCombo',
 }
 
 local function persistOpts()
@@ -83,6 +105,8 @@ local function loadPersistedOpts()
 	if opts.runRate < 1 or opts.runRate > #RUN_RATES then opts.runRate = 3 end
 	if opts.power < 1 or opts.power > #POWERS then opts.power = 1 end
 	if opts.jumpProfile < 1 or opts.jumpProfile > #JUMP_PROFILES then opts.jumpProfile = 2 end
+	if type(opts.openKey) ~= 'number' or opts.openKey < 1 or opts.openKey > #OPEN_KEYS then opts.openKey = 1 end
+	if type(opts.padCombo) ~= 'number' or opts.padCombo < 0 or opts.padCombo > #PAD_COMBOS then opts.padCombo = 1 end
 end
 
 local function savePlaces(list)
@@ -185,7 +209,18 @@ local function state()
 		winds = Config.Winds,
 		inVehicle = v ~= 0,
 		vehicleModel = v ~= 0 and hex(GetEntityModel(v)) or false,
-		key = Config.Key,
+		key = OPEN_KEYS[opts.openKey].name,
+		openKeys = (function()
+			local r = {}
+			for i, k in ipairs(OPEN_KEYS) do r[i] = k.name end
+			return r
+		end)(),
+		padCombos = (function()
+			local r = {}
+			for i, c in ipairs(PAD_COMBOS) do r[i] = c.name end
+			return r
+		end)(),
+		gamepad = Config.Gamepad ~= false and GetGamepadButtons ~= nil,
 		locale = Config.Locale or 'en',
 		jumpProfiles = (function()
 			local r = {}
@@ -361,8 +396,8 @@ CreateThread(function()
 	while true do
 		if opts.fastRun or opts.superJump or opts.neverWanted or opts.power > 1 then
 			local p = me()
-			if opts.fastRun then SetPedMoveRateOverride(p, RUN_RATES[opts.runRate] or 2.0) end
-			if opts.superJump then
+			if opts.fastRun and not opts.noclip then SetPedMoveRateOverride(p, RUN_RATES[opts.runRate] or 2.0) end
+			if opts.superJump and not opts.noclip then
 				local jumping = IsPedJumping(p)
 				if jumping and not jumpBoosted then
 					local pr = JUMP_PROFILES[opts.jumpProfile] or JUMP_PROFILES[2]
@@ -410,43 +445,144 @@ CreateThread(function()
 	end
 end)
 
--- Noclip: W and S along the view, Space up, Ctrl down, Shift faster. The keys are read as raw keys (the
--- game still gets them, but the player is frozen in place).
-local keys = {}
-for name, vk in pairs({ W = 0x57, S = 0x53, SPACE = 0x20, CTRL = 0x11, SHIFT = 0x10 }) do
-	RegisterRawKeymap('vimp_trainer_' .. name, function() keys[name] = true end, function() keys[name] = false end, vk)
+-- Noclip owns one entity for the duration of a flight. Never thaw a replacement
+-- ped or another driver's car when the player changes seats or respawns.
+local flight, held = nil, {}
+local bindings = { W = 0x57, A = 0x41, S = 0x53, D = 0x44, SPACE = 0x20, CTRL = 0x11, SHIFT = 0x10 }
+for name, vk in pairs(bindings) do
+	RegisterRawKeymap('vimp_trainer_' .. name, function() held[vk] = true end, function() held[vk] = false end, vk)
+end
+
+local function key(vk, dt)
+	if not GetVimpMovementInput then return held[vk] and dt or 0 end
+	local down, ms = GetVimpMovementInput(vk)
+	if down then return dt end
+	return math.min(ms or 0, 100) * 0.001
+end
+
+local function stopFlight(reason)
+	local f = flight
+	flight, opts.noclip, held = nil, false, {}
+	if not f then return end
+	if DoesEntityExist(f.entity) then
+		SetEntityCollision(f.entity, true, true, false)
+		FreezeEntityPosition(f.entity, false)
+		if f.entity == f.ped then SetPedMoveRateOverride(f.ped, 1.0) end
+	end
+	if reason then
+		notify(reason)
+		if open then SendNUIMessage({ type = 'state', state = state() }) end
+	end
 end
 
 local function setNoclip(on)
-	opts.noclip = on
-	local e = mover()
-	FreezeEntityPosition(e, on)
-	SetEntityCollision(e, not on, not on, false)
-	if not on then SetEntityInvincible(me(), opts.god) end
+	if not on then stopFlight(); return true, 'Noclip off' end
+	if flight then return true, 'Noclip on' end
+	local ped, e = me(), mover()
+	if ped == 0 or not DoesEntityExist(e) or IsEntityDead(ped) then return false, 'Wait until you spawn' end
+	if e ~= ped and GetPedInVehicleSeat(e, -1) ~= ped then return false, 'Only the driver can fly' end
+	if IsEntityFrozen(e) or GetEntityCollisionDisabled(e) then return false, 'Already frozen or collision disabled' end
+	if driveActive then return false, 'Stop auto-drive first' end
+	flight = { ped = ped, entity = e, waitForPad = true }
+	opts.noclip = true
+	FreezeEntityPosition(e, true)
+	SetEntityCollision(e, false, false, false)
+	return true, 'Noclip on. Close the menu to fly.'
+end
+
+-- Blocking the whole keyboard also hides held keys from GetVimpMovementInput.
+-- VI:MP's named DisableControlAction only handles pause. Use its typed GTA VI
+-- native for locomotion, leaving look and pause alone. No GTA V control indices.
+local controls = {
+	'INPUT_MOVE_LR', 'INPUT_MOVE_UD', 'INPUT_MOVE_UP_ONLY', 'INPUT_MOVE_DOWN_ONLY',
+	'INPUT_MOVE_LEFT_ONLY', 'INPUT_MOVE_RIGHT_ONLY', 'INPUT_SPRINT', 'INPUT_JUMP',
+	'INPUT_DUCK', 'INPUT_COVER', 'INPUT_ENTER', 'INPUT_VEH_EXIT', 'INPUT_VEH_MOVE_LR',
+	'INPUT_MELEE_ATTACK_LIGHT', 'INPUT_MELEE_ATTACK_HEAVY', 'INPUT_VEH_HORN',
+	'INPUT_VEH_MOVE_UD', 'INPUT_VEH_ACCELERATE', 'INPUT_VEH_BRAKE', 'INPUT_VEH_HANDBRAKE',
+}
+local PAD_BOOST = 0x0040 -- XINPUT_GAMEPAD_LEFT_THUMB (L3). RB belongs to the menu chord.
+local function padMotion(f)
+	local b = Config.Gamepad ~= false and GetGamepadButtons and GetGamepadButtons()
+	local x, y
+	if b and GetGamepadAxes then
+		x, y = GetGamepadAxes()
+	elseif b then
+		-- Older clients only expose the game's mapped axes. Up is negative.
+		local prefix = f.entity == f.ped and 'INPUT_MOVE_' or 'INPUT_VEH_MOVE_'
+		local axis = GetControlUnboundNormal or GetControlNormal
+		x, y = axis(0, prefix .. 'LR'), -axis(0, prefix .. 'UD')
+	end
+	if not x then
+		f.waitForPad = true
+		return 0, 0, 0, false
+	end
+	local r = math.sqrt(x*x + y*y)
+	if f.waitForPad then
+		-- Do not turn the menu's select/back press into vertical movement.
+		if r <= 0.18 and b & (0x3000 | PAD_BOOST) == 0 then f.waitForPad = false end
+		return 0, 0, 0, false
+	end
+	if r > 0.18 then
+		local scale = math.min(1, (r - 0.18) / 0.82) / r
+		x, y = x * scale, y * scale
+	else
+		x, y = 0, 0
+	end
+	local up = (b & 0x1000 ~= 0 and 1 or 0) - (b & 0x2000 ~= 0 and 1 or 0)
+	return x, y, up, b & PAD_BOOST ~= 0
+end
+
+local function fly(f)
+	local e = f.entity
+	if not rights.player or me() ~= f.ped or not DoesEntityExist(e) or IsEntityDead(f.ped)
+		or mover() ~= e or (e ~= f.ped and GetPedInVehicleSeat(e, -1) ~= f.ped) then
+		return stopFlight('Noclip stopped')
+	end
+	local x, y, z, boost = padMotion(f)
+	for _, control in ipairs(controls) do Citizen.InvokeNative(0xF863094301664992, 0, control, true) end
+	if e == f.ped then SetPedMoveRateOverride(e, 0.0) end
+	SetEntityVelocity(e, 0.0, 0.0, 0.0)
+	if open or IsNuiFocused() or IsPauseMenuActive() then
+		f.waitForPad = true
+		return
+	end
+	local dt = math.min(GetFrameTime(), 0.05)
+	if dt <= 0 then return end
+	-- Distances in seconds of travel. A tap between polls has its own duration.
+	local side = key(bindings.D, dt) - key(bindings.A, dt)
+	local fore = key(bindings.W, dt) - key(bindings.S, dt)
+	local up = key(bindings.SPACE, dt) - key(bindings.CTRL, dt)
+	local limit = math.max(dt, math.abs(side), math.abs(fore), math.abs(up))
+	side, fore, up = side + x*dt, fore + y*dt, up + z*dt
+	if side == 0 and fore == 0 and up == 0 then return end
+	-- Gameplay camera Euler angles are radians. Strafe stays level at any pitch.
+	local rot = GetGameplayCamRot(2)
+	local s, c = math.sin(rot.z), math.cos(rot.z)
+	local horizontal = fore * math.cos(rot.x)
+	local dx, dy, dz = side*c - horizontal*s, side*s + horizontal*c, up + fore*math.sin(rot.x)
+	local length = math.sqrt(dx*dx + dy*dy + dz*dz)
+	if not (length > 0 and length < math.huge) then return end
+	local speed = (boost or key(bindings.SHIFT, dt) > 0) and 60.0 or 15.0
+	local k = speed * math.min(1, limit / length)
+	local p = GetEntityCoords(e, false)
+	-- The regular coordinate setter can add the model's radius on each frame.
+	SetEntityCoordsNoOffset(e, p.x + dx*k, p.y + dy*k, p.z + dz*k, false, false, false, -1.0)
 end
 
 CreateThread(function()
 	while true do
-		if opts.noclip then
-			local e = mover()
-			FreezeEntityPosition(e, true)
-			SetEntityCollision(e, false, false, false)
-			local p, c = GetEntityCoords(e, false), GetGameplayCamCoord()
-			-- The camera looks at the player: camera -> player is the view direction.
-			local d = p - c
-			local len = #d
-			local f = (keys.W and 1 or 0) - (keys.S and 1 or 0)
-			local u = (keys.SPACE and 1 or 0) - (keys.CTRL and 1 or 0)
-			if len > 0.01 and (f ~= 0 or u ~= 0) then
-				local speed = (keys.SHIFT and 60.0 or 15.0) * GetFrameTime()
-				d = d / len
-				SetEntityCoords(e, p + d * (f * speed) + vector3(0.0, 0.0, u * speed), false, false, false, false, -1.0)
+		if flight then
+			local ok, err = pcall(fly, flight)
+			if not ok then
+				stopFlight('Noclip stopped after an error')
+				print('Noclip: ' .. tostring(err))
 			end
-			Wait(0)
-		else
-			Wait(250)
 		end
+		Wait(flight and 0 or 100)
 	end
+end)
+AddEventHandler('onClientResourceStop', function(res)
+	if res == GetCurrentResourceName() then stopFlight() end
 end)
 
 -- ---- the actions ----------------------------------------------------------------------------------
@@ -470,8 +606,7 @@ actions.god = function(on)
 	return true, opts.god and 'God mode on' or 'God mode off'
 end
 actions.noclip = function(on)
-	setNoclip(on and true or false)
-	return true, opts.noclip and 'Noclip on: W/S move, Space/Ctrl up and down, Shift faster' or 'Noclip off'
+	return setNoclip(on == true)
 end
 actions.wanted = function()
 	ClearPlayerWantedLevel(me())
@@ -889,12 +1024,29 @@ actions.wind = function(i)
 	return true, nil
 end
 
+-- Settings: how the menu opens. Free for everyone, whatever the server allows.
+actions.openKey = function(i)
+	i = tonumber(i)
+	if not i or not OPEN_KEYS[i] then return false, 'No such key' end
+	opts.openKey = i
+	return true, 'The menu opens with ' .. OPEN_KEYS[i].name
+end
+actions.padCombo = function(i)
+	i = tonumber(i)
+	if not i or (i ~= 0 and not PAD_COMBOS[i]) then return false, 'No such chord' end
+	opts.padCombo = i
+	return true, i == 0 and 'No controller chord: open the menu with the key' or ('The menu opens with ' .. PAD_COMBOS[i].name)
+end
+local settingActions = { openKey = true, padCombo = true }
+
 local worldActions = { time = true, freeze = true, weather = true, weatherExt = true, weatherReset = true, rain = true, wind = true }
 
 RegisterNUICallback('action', function(data, cb)
 	local f = type(data) == 'table' and actions[data.id]
 	if not f then return cb({ ok = false, text = 'Unknown action' }) end
-	if worldActions[data.id] then
+	if settingActions[data.id] then
+		-- nothing to check
+	elseif worldActions[data.id] then
 		if not rights.world then return cb({ ok = false, text = 'Changing the world needs vimp.trainer.world on this server' }) end
 	elseif data.id == 'gotoPlayer' and not rights.goTo then
 		return cb({ ok = false, text = 'This server does not let the trainer take you to other players' })
@@ -910,6 +1062,7 @@ end)
 local sentStatic = false
 local function setOpen(on)
 	open = on
+	if flight then flight.waitForPad = true end
 	if on then TriggerServerEvent('vimp-trainer:hello') end
 	if on and not sentStatic then
 		-- One message per list: the places alone are about 100 KB.
@@ -927,6 +1080,7 @@ end)
 
 RegisterNetEvent('vimp-trainer:rights', function(r)
 	rights = { player = r.player and true or false, world = r.world and true or false, goTo = r.goTo and true or false }
+	if not rights.player then stopFlight() end
 	players = {}
 	for _, p in ipairs(type(r.players) == 'table' and r.players or {}) do
 		if tonumber(p.id) then players[#players + 1] = { id = math.floor(tonumber(p.id)), name = tostring(p.name or p.id):sub(1, 40) } end
@@ -951,7 +1105,81 @@ RegisterNetEvent('vimp-trainer:notify', function(text, kind)
 end)
 
 RegisterCommand('trainer', function() setOpen(not open) end, false)
-RegisterKeyMapping('trainer', 'Open the VI:MP trainer', 'keyboard', Config.Key)
+-- The open key (Settings): Config.Key through the key mapping, the others as raw keys. While the menu is open the page
+-- has the keyboard and closes on the same key (app.js, state().key).
+RegisterCommand('trainer_key', function() if opts.openKey == 1 and not open then setOpen(true) end end, false)
+RegisterKeyMapping('trainer_key', 'Open the VI:MP trainer', 'keyboard', OPEN_KEYS[1].name)
+for i = 2, #OPEN_KEYS do
+	RegisterRawKeymap('vimp_trainer_open' .. i, function() if opts.openKey == i and not open then setOpen(true) end end, function() end, OPEN_KEYS[i].vk)
+end
+
+-- Controller: the chord chosen in Settings (default RB + d-pad down, Menyoo's) opens and closes the menu; while it is open the pad's buttons reach
+-- the page as the keys they stand for. Needs a VI:MP with GetGamepadButtons (ViceHook's pad state, never blocked): the game's own
+-- pad controls are blocked while the page holds the keyboard, so IsControlPressed cannot see them.
+if Config.Gamepad ~= false and GetGamepadButtons then
+	local KEYS = { [0x1] = 'ArrowUp', [0x2] = 'ArrowDown', [0x4] = 'ArrowLeft', [0x8] = 'ArrowRight',
+		[0x1000] = 'Enter', [0x2000] = 'Backspace', [0x4000] = 'Delete' }  -- not Start: the game would get it (pause menu)
+	local DPAD = 0xF
+	-- Require a centered stick on entry. A held flight direction must not
+	-- select a row as the menu opens. Lock one direction until released.
+	local function menuStick(previous)
+		if not GetGamepadAxes then return 0 end
+		local x, y = GetGamepadAxes()
+		if not x then return nil end
+		if math.max(math.abs(x), math.abs(y)) < 0.32 then return 0 end
+		if previous == nil then return nil end
+		if previous ~= 0 then return previous end
+		if math.abs(y) >= 0.60 and math.abs(y) >= math.abs(x) then return y > 0 and 1 or 2 end
+		if math.abs(x) >= 0.60 then return x < 0 and 4 or 8 end
+		return 0
+	end
+	CreateThread(function()
+		local last, dir, nextRepeat = 0, 0, 0
+		local stick
+		while true do
+			Wait(0)
+			local b = GetGamepadButtons() or 0
+			local pressed, released = b & ~last, last & ~b
+			last = b
+			local c = PAD_COMBOS[opts.padCombo]
+			if c and (open or (not IsNuiFocused() and not IsPauseMenuActive())) then
+				local both, hit = c.hold | c.press, false
+				if c.either then hit = pressed & both ~= 0 and b & both == both
+				else hit = pressed & c.press ~= 0 and b & c.hold ~= 0 end
+				if hit then
+					setOpen(not open)
+					pressed, dir = 0, 0  -- the chord's buttons are not moves in the menu
+				end
+			end
+			if open then
+				local now = GetGameTimer()
+				-- Only physical buttons can trigger the open/close chord.
+				local previous = stick or 0
+				stick = menuStick(stick)
+				local current = stick or 0
+				pressed = (pressed & ~previous) | (current & ~previous & ~b)
+				released = (released & ~current) | (previous & ~current & ~b)
+				b = b | current
+				for bit, key in pairs(KEYS) do
+					if pressed & bit ~= 0 then SendNUIMessage({ type = 'pad', key = key }) end
+					-- Keys that close the page do it on release (app.js closeOnUp), so the game never gets B held.
+					if released & bit ~= 0 then SendNUIMessage({ type = 'pad', key = key, up = true }) end
+				end
+				-- A held d-pad direction repeats: 400 ms, then every 80 ms (1,414 places to scroll).
+				if pressed & DPAD ~= 0 then dir, nextRepeat = pressed & DPAD, now + 400
+				elseif b & dir == 0 then dir = 0
+				elseif dir ~= 0 and now >= nextRepeat and (dir & 3 ~= 0 or current == 0) then
+					nextRepeat = now + 80
+					for bit, key in pairs(KEYS) do
+						if dir & bit ~= 0 then SendNUIMessage({ type = 'pad', key = key }) end
+					end
+				end
+			else
+				stick, dir = nil, 0
+			end
+		end
+	end)
+end
 
 CreateThread(function()
 	loadPersistedOpts()

@@ -6,8 +6,13 @@ Config = {}
 -- larp: F2, F3, F4, F5 to F11, Enter, T and the game's own keys are taken.
 Config.Key = 'F1'
 
+-- Controller (Xbox or PlayStation pad): RB + d-pad down opens and closes the menu (each player can pick another chord
+-- or another key in the menu's Settings), the d-pad moves and changes values, A selects, B goes back, B on the first page closes, X forgets a saved place. Needs a
+-- VI:MP whose vimp.asi has GetGamepadButtons; with an older one only the keyboard works. false: keyboard only.
+Config.Gamepad = true
+
 -- Menu language sent to the NUI (`en` or `es`). English strings stay in the code as fallback.
-Config.Locale = 'es'
+Config.Locale = 'en'
 
 -- When true, trainer toggles (not noclip) are saved on this PC and restored on join.
 Config.RememberOptions = true
